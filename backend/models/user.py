@@ -7,7 +7,7 @@ import bcrypt
 class UserModel:
     """Model for user records"""
 
-    VALID_ROLES = ['admin', 'procurement_officer', 'auditor', 'public']
+    VALID_ROLES = ['admin', 'procurement_officer', 'auditor', 'public', 'vendor']
     VALID_STATUSES = ['active', 'inactive', 'suspended']
 
     @staticmethod
@@ -23,7 +23,7 @@ class UserModel:
         """
         now = datetime.utcnow()
 
-        return {
+        schema = {
             'email': data.get('email'),
             'password_hash': UserModel.hash_password(data.get('password')),
             'full_name': data.get('full_name'),
@@ -35,6 +35,12 @@ class UserModel:
             'created_at': now,
             'updated_at': now
         }
+
+        # Add vendor_id if role is vendor
+        if data.get('role') == 'vendor' and data.get('vendor_id'):
+            schema['vendor_id'] = data.get('vendor_id')
+
+        return schema
 
     @staticmethod
     def hash_password(password: str) -> str:
@@ -89,6 +95,10 @@ class UserModel:
                 'read', 'view_analytics', 'view_anomalies',
                 'comment', 'audit_logs'
             ],
+            'vendor': [
+                'read_public', 'submit_bids', 'manage_profile',
+                'view_contracts', 'upload_documents'
+            ],
             'public': [
                 'read_public', 'submit_feedback'
             ]
@@ -140,7 +150,7 @@ class UserModel:
         """
         safe_fields = [
             '_id', 'email', 'full_name', 'role', 'department',
-            'permissions', 'status', 'created_at', 'last_login'
+            'permissions', 'status', 'created_at', 'last_login', 'vendor_id'
         ]
 
         return {key: user.get(key) for key in safe_fields if key in user}

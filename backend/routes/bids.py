@@ -4,7 +4,7 @@ Bid Routes
 API endpoints for bid management
 """
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from services.bid_service import bid_service
 from middleware.auth import token_required, role_required, optional_auth
 from utils.response import success_response, error_response
@@ -15,7 +15,7 @@ bids_bp = Blueprint('bids', __name__, url_prefix='/api/bids')
 @bids_bp.route('/procurement/<procurement_id>', methods=['POST'])
 @token_required
 @role_required(['vendor'])
-def submit_bid(procurement_id, current_user):
+def submit_bid(procurement_id):
     """
     Submit a bid for a procurement (vendors only)
 
@@ -39,6 +39,7 @@ def submit_bid(procurement_id, current_user):
         data = request.get_json()
 
         # Use the vendor_id from the authenticated user
+        current_user = g.current_user
         vendor_id = current_user.get('vendor_id')
         if not vendor_id:
             return error_response('User is not associated with a vendor', 403)
@@ -63,7 +64,7 @@ def submit_bid(procurement_id, current_user):
 @bids_bp.route('/procurement/<procurement_id>', methods=['GET'])
 @token_required
 @role_required(['admin', 'procurement_officer', 'auditor'])
-def get_procurement_bids(procurement_id, current_user):
+def get_procurement_bids(procurement_id):
     """
     Get all bids for a procurement (officers only)
 
@@ -89,9 +90,10 @@ def get_procurement_bids(procurement_id, current_user):
 @bids_bp.route('/vendor/my-bids', methods=['GET'])
 @token_required
 @role_required(['vendor'])
-def get_my_bids(current_user):
+def get_my_bids():
     """Get all bids submitted by the current vendor"""
     try:
+        current_user = g.current_user
         vendor_id = current_user.get('vendor_id')
         if not vendor_id:
             return error_response('User is not associated with a vendor', 403)
@@ -108,7 +110,7 @@ def get_my_bids(current_user):
 
 @bids_bp.route('/<bid_id>', methods=['GET'])
 @token_required
-def get_bid(bid_id, current_user):
+def get_bid(bid_id):
     """
     Get a specific bid by ID
 
@@ -117,6 +119,7 @@ def get_bid(bid_id, current_user):
     - Officers can see all bids
     """
     try:
+        current_user = g.current_user
         bid = bid_service.get_bid_by_id(bid_id)
 
         if not bid:
@@ -140,7 +143,7 @@ def get_bid(bid_id, current_user):
 @bids_bp.route('/<bid_id>/evaluate', methods=['POST'])
 @token_required
 @role_required(['admin', 'procurement_officer'])
-def evaluate_bid(bid_id, current_user):
+def evaluate_bid(bid_id):
     """
     Add an evaluation to a bid (officers only)
 
@@ -154,6 +157,7 @@ def evaluate_bid(bid_id, current_user):
     try:
         data = request.get_json()
 
+        current_user = g.current_user
         evaluator_id = str(current_user['_id'])
 
         bid = bid_service.evaluate_bid(
@@ -175,7 +179,7 @@ def evaluate_bid(bid_id, current_user):
 @bids_bp.route('/procurement/<procurement_id>/calculate-scores', methods=['POST'])
 @token_required
 @role_required(['admin', 'procurement_officer'])
-def calculate_scores(procurement_id, current_user):
+def calculate_scores(procurement_id):
     """
     Calculate final scores and rankings for all bids (officers only)
 
@@ -195,7 +199,7 @@ def calculate_scores(procurement_id, current_user):
 @bids_bp.route('/<bid_id>/award', methods=['POST'])
 @token_required
 @role_required(['admin', 'procurement_officer'])
-def award_bid(bid_id, current_user):
+def award_bid(bid_id):
     """
     Award a bid to the winning vendor (officers only)
 
@@ -226,7 +230,7 @@ def award_bid(bid_id, current_user):
 @bids_bp.route('/<bid_id>/disqualify', methods=['POST'])
 @token_required
 @role_required(['admin', 'procurement_officer'])
-def disqualify_bid(bid_id, current_user):
+def disqualify_bid(bid_id):
     """
     Disqualify a bid (officers only)
 
@@ -257,7 +261,7 @@ def disqualify_bid(bid_id, current_user):
 @bids_bp.route('/procurement/<procurement_id>/statistics', methods=['GET'])
 @token_required
 @role_required(['admin', 'procurement_officer', 'auditor'])
-def get_bid_statistics(procurement_id, current_user):
+def get_bid_statistics(procurement_id):
     """
     Get bid statistics for a procurement (officers only)
 

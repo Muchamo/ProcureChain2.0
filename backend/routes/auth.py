@@ -273,3 +273,190 @@ def update_current_user():
     except Exception as e:
         print(f"Error updating user: {e}")
         return error_response('Failed to update profile', status_code=500)
+
+
+@auth_bp.route('/vendor/register', methods=['POST'])
+def register_vendor():
+    """Register new vendor with linked user account"""
+    try:
+        data = request.get_json()
+
+        # Validate required fields
+        required_fields = ['email', 'password', 'full_name', 'company_name', 'registration_number']
+        is_valid, missing = validate_required_fields(data, required_fields)
+
+        if not is_valid:
+            return validation_error_response({'missing_fields': missing})
+
+        # Validate email format
+        if not validate_email(data['email']):
+            return validation_error_response({'email': 'Invalid email format'})
+
+        # Check if user already exists
+        existing_user = db.users.find_one({'email': data['email'].lower()})
+        if existing_user:
+            return error_response('Email already registered', status_code=409)
+
+        # Check if vendor registration number exists
+        from models.vendor import VendorModel
+        existing_vendor = db.vendors.find_one({'registration_number': data['registration_number']})
+        if existing_vendor:
+            return error_response('Registration number already exists', status_code=409)
+
+        # Create vendor record first
+        vendor_data = {
+            'name': data['company_name'],
+            'registration_number': data['registration_number'],
+            'tax_compliance_status': data.get('tax_compliance_status', 'pending'),
+            'email': data['email'].lower(),
+            'phone': data.get('phone', ''),
+            'address': data.get('address', ''),
+            'website': data.get('website', ''),
+            'business_category': data.get('business_category', ''),
+            'established_date': data.get('established_date'),
+            'num_employees': data.get('num_employees', 0)
+        }
+
+        vendor_record = VendorModel.create_schema(vendor_data)
+        vendor_result = db.vendors.insert_one(vendor_record)
+        vendor_id = str(vendor_result.inserted_id)
+
+        # Create user account linked to vendor
+        user_data = {
+            'email': data['email'].lower(),
+            'password': data['password'],
+            'full_name': data['full_name'],
+            'role': 'vendor',
+            'department': data['company_name'],
+            'vendor_id': vendor_id  # Link user to vendor
+        }
+
+        user_record = UserModel.create_schema(user_data)
+        user_result = db.users.insert_one(user_record)
+        user_id = str(user_result.inserted_id)
+
+        # Update vendor with user_id reference
+        db.vendors.update_one(
+            {'_id': vendor_result.inserted_id},
+            {'$set': {'user_id': user_id}}
+        )
+
+        # Log registration
+        audit_service.log_authentication(
+            user_id=user_id,
+            action='vendor_register',
+            success=True
+        )
+
+        # Generate tokens
+        access_token = AuthMiddleware.generate_access_token(user_id, 'vendor')
+        refresh_token = AuthMiddleware.generate_refresh_token(user_id)
+
+        # Get safe user view
+        user_record['_id'] = user_result.inserted_id
+        safe_user = UserModel.create_safe_view(serialize_document(user_record))
+        safe_user['vendor_id'] = vendor_id
+
+        return success_response(
+            {
+                'user': safe_user,
+                'vendor_id': vendor_id,
+                'access_token': access_token,
+                'refresh_token': refresh_token
+            },
+            message='Vendor registration successful',
+            status_code=201
+        )
+
+    except Exception as e:
+        print(f"Error registering vendor: {e}")
+        return error_response('Vendor registration failed', status_code=500)
+
+
+@auth_bp.route('/vendor/login', methods=['POST'])
+def vendor_login():
+    """Vendor login"""
+    try:
+        data = request.get_json()
+
+        # Validate required fields
+        required_fields = ['email', 'password']
+        is_valid, missing = validate_required_fields(data, required_fields)
+
+        if not is_valid:
+            return validation_error_response({'missing_fields': missing})
+
+        # Find user
+        email = data['email'].lower()
+        user = db.users.find_one({'email': email, 'role': 'vendor'})
+
+        if not user:
+            audit_service.log_authentication(
+                user_id=email,
+                action='vendor_login',
+                success=False,
+                reason='Vendor not found'
+            )
+            return unauthorized_response('Invalid email or password')
+
+        # Verify password
+        if not UserModel.verify_password(data['password'], user['password_hash']):
+            audit_service.log_authentication(
+                user_id=str(user['_id']),
+                action='vendor_login',
+                success=False,
+                reason='Invalid password'
+            )
+            return unauthorized_response('Invalid email or password')
+
+        # Check user status
+        if user.get('status') != 'active':
+            audit_service.log_authentication(
+                user_id=str(user['_id']),
+                action='vendor_login',
+                success=False,
+                reason=f'Account {user.get("status")}'
+            )
+            return error_response(f'Account is {user.get("status")}', status_code=403)
+
+        # Update last login
+        user_id = str(user['_id'])
+        db.users.update_one(
+            {'_id': user['_id']},
+            UserModel.update_last_login(user['_id'])
+        )
+
+        # Log successful login
+        audit_service.log_authentication(
+            user_id=user_id,
+            action='vendor_login',
+            success=True
+        )
+
+        # Generate tokens
+        access_token = AuthMiddleware.generate_access_token(user_id, user['role'])
+        refresh_token = AuthMiddleware.generate_refresh_token(user_id)
+
+        # Get safe user view with vendor info
+        safe_user = UserModel.create_safe_view(serialize_document(user))
+
+        # Get vendor details
+        vendor_id = user.get('vendor_id')
+        if vendor_id:
+            from bson import ObjectId
+            vendor = db.vendors.find_one({'_id': ObjectId(vendor_id)})
+            if vendor:
+                safe_user['vendor'] = serialize_document(vendor)
+
+        return success_response(
+            {
+                'user': safe_user,
+                'access_token': access_token,
+                'refresh_token': refresh_token
+            },
+            message='Login successful'
+        )
+
+    except Exception as e:
+        print(f"Error during vendor login: {e}")
+        return error_response('Login failed', status_code=500)

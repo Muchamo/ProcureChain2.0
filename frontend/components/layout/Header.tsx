@@ -103,6 +103,13 @@ export function Header() {
                     {isAuthenticated && user?.role === 'vendor' && (
                       <>
                         <Link
+                          href="/vendor/portal"
+                          className="block px-4 py-2 text-gray-700 hover:bg-gray-50"
+                          onClick={() => setOpenDropdown(null)}
+                        >
+                          Vendor Portal
+                        </Link>
+                        <Link
                           href="/vendor/profile"
                           className="block px-4 py-2 text-gray-700 hover:bg-gray-50"
                           onClick={() => setOpenDropdown(null)}
@@ -110,13 +117,22 @@ export function Header() {
                           My Profile
                         </Link>
                         <Link
-                          href="/vendor/register"
+                          href="/vendor/contracts"
                           className="block px-4 py-2 text-gray-700 hover:bg-gray-50"
                           onClick={() => setOpenDropdown(null)}
                         >
-                          Register Vendor
+                          My Contracts
                         </Link>
                       </>
+                    )}
+                    {!isAuthenticated && (
+                      <Link
+                        href="/vendor/login"
+                        className="block px-4 py-2 text-gray-700 hover:bg-gray-50"
+                        onClick={() => setOpenDropdown(null)}
+                      >
+                        Vendor Login
+                      </Link>
                     )}
                     {isAuthenticated && user?.role === 'admin' && (
                       <Link
@@ -130,6 +146,16 @@ export function Header() {
                   </div>
                 )}
               </div>
+
+              {/* Vendor Portal Link (Vendor only) */}
+              {isAuthenticated && user?.role === 'vendor' && (
+                <Link
+                  href="/vendor/portal"
+                  className="px-3 py-2 text-gray-600 hover:text-black transition-colors font-medium"
+                >
+                  Portal
+                </Link>
+              )}
 
               {/* Bids Dropdown (Vendor only) */}
               {isAuthenticated && user?.role === 'vendor' && (
@@ -146,7 +172,7 @@ export function Header() {
                   {openDropdown === 'bids' && (
                     <div className="absolute left-0 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg z-50">
                       <Link
-                        href="/bids/my-bids"
+                        href="/vendor/bids"
                         className="block px-4 py-2 text-gray-700 hover:bg-gray-50"
                         onClick={() => setOpenDropdown(null)}
                       >
@@ -290,6 +316,19 @@ export function Header() {
         {mobileMenuOpen && (
           <div className="md:hidden py-4 border-t border-gray-200">
             <nav className="flex flex-col space-y-1">
+              {/* Vendor Portal Section (Vendor only) */}
+              {isAuthenticated && user?.role === 'vendor' && (
+                <div className="px-2 py-1 mb-2 bg-gray-50 rounded-lg mx-2">
+                  <Link
+                    href="/vendor/portal"
+                    className="block text-black font-semibold hover:text-gray-700 transition-colors py-3 pl-3"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    🏢 Vendor Portal
+                  </Link>
+                </div>
+              )}
+
               {/* Procurement Section */}
               <div className="px-2 py-1">
                 <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
@@ -335,6 +374,13 @@ export function Header() {
                 {isAuthenticated && user?.role === 'vendor' && (
                   <>
                     <Link
+                      href="/vendor/portal"
+                      className="block text-gray-600 hover:text-black transition-colors py-2 pl-3"
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      Vendor Portal
+                    </Link>
+                    <Link
                       href="/vendor/profile"
                       className="block text-gray-600 hover:text-black transition-colors py-2 pl-3"
                       onClick={() => setMobileMenuOpen(false)}
@@ -342,13 +388,22 @@ export function Header() {
                       My Profile
                     </Link>
                     <Link
-                      href="/vendor/register"
+                      href="/vendor/contracts"
                       className="block text-gray-600 hover:text-black transition-colors py-2 pl-3"
                       onClick={() => setMobileMenuOpen(false)}
                     >
-                      Register Vendor
+                      My Contracts
                     </Link>
                   </>
+                )}
+                {!isAuthenticated && (
+                  <Link
+                    href="/vendor/login"
+                    className="block text-gray-600 hover:text-black transition-colors py-2 pl-3"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Vendor Login
+                  </Link>
                 )}
                 {isAuthenticated && user?.role === 'admin' && (
                   <Link
@@ -368,7 +423,7 @@ export function Header() {
                     Bids
                   </div>
                   <Link
-                    href="/bids/my-bids"
+                    href="/vendor/bids"
                     className="block text-gray-600 hover:text-black transition-colors py-2 pl-3"
                     onClick={() => setMobileMenuOpen(false)}
                   >

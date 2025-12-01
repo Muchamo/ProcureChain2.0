@@ -2,105 +2,100 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
+import { api } from '@/lib/api';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
-import { Textarea } from '@/components/ui/Textarea';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatCurrency } from '@/lib/utils';
 
 export default function SubmitBidPage() {
   const params = useParams();
   const router = useRouter();
   const { user, isAuthenticated } = useAuth();
-  const procurementId = params.id as string;
-
   const [procurement, setProcurement] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-
   const [formData, setFormData] = useState({
     bid_amount: '',
     currency: 'KES',
     delivery_timeline: '',
     bid_validity_days: '90',
     remarks: '',
-    bid_bond_amount: '',
   });
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      router.push('/login?redirect=/bids/submit/' + procurementId);
+    if (!isAuthenticated || user?.role !== 'vendor') {
+      router.push('/vendor/login');
       return;
     }
+    loadProcurement();
+  }, [params.id]);
 
-    if (user?.role !== 'vendor') {
-      setError('Only vendors can submit bids');
-      setLoading(false);
-      return;
-    }
-
-    fetchProcurement();
-  }, [isAuthenticated, user, procurementId]);
-
-  const fetchProcurement = async () => {
+  const loadProcurement = async () => {
     try {
-      const response = await api.getProcurementById(procurementId);
+      const response = await api.getProcurementById(params.id as string, true);
       if (response.success && response.data) {
-        setProcurement(response.data);
-
-        // Check if procurement is open for bidding
-        if (!['published', 'open'].includes(response.data.status)) {
-          setError('This procurement is not open for bidding');
-        }
-
-        // Check if deadline has passed
-        if (response.data.submission_deadline) {
-          const deadline = new Date(response.data.submission_deadline);
-          if (deadline < new Date()) {
-            setError('The bid submission deadline has passed');
-          }
-        }
+        const procurementData = response.data;
+        setProcurement(procurementData);
+        setFormData(prev => ({
+          ...prev,
+          currency: procurementData.currency || 'KES'
+        }));
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load procurement details');
+    } catch (err) {
+      console.error('Failed to load procurement:', err);
+      setError('Failed to load procurement details');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError('');
+
+    if (!formData.bid_amount || parseFloat(formData.bid_amount) <= 0) {
+      setError('Please enter a valid bid amount');
+      return;
+    }
+
+    if (!formData.delivery_timeline) {
+      setError('Please specify delivery timeline');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const bidData = {
         bid_amount: parseFloat(formData.bid_amount),
         currency: formData.currency,
         delivery_timeline: formData.delivery_timeline,
-        bid_validity_days: parseInt(formData.bid_validity_days),
+        bid_validity_days: parseInt(formData.bid_validity_days) || 90,
         remarks: formData.remarks,
-        bid_bond_amount: formData.bid_bond_amount ? parseFloat(formData.bid_bond_amount) : undefined,
       };
 
-      const response = await api.submitBid(procurementId, bidData);
+      const response = await api.submitBid(params.id as string, bidData);
 
       if (response.success) {
         alert('Bid submitted successfully!');
-        router.push('/bids/my-bids');
+        router.push('/vendor/bids');
       } else {
-        setError(response.error || 'Failed to submit bid');
+        setError(response.message || 'Failed to submit bid');
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to submit bid');
+      setError(err.message || 'Failed to submit bid. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -108,209 +103,174 @@ export default function SubmitBidPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="text-lg">Loading procurement details...</div>
+      <div className="min-h-screen flex items-center justify-center">
+        <LoadingSpinner size="lg" />
       </div>
     );
   }
 
-  if (error && !procurement) {
+  if (!procurement) {
     return (
-      <div className="container mx-auto px-4 py-8">
-        <Card className="border-red-200 bg-red-50">
-          <CardContent className="pt-6">
-            <p className="text-red-600">{error}</p>
-            <Button onClick={() => router.push('/procurement')} className="mt-4">
-              Back to Procurements
-            </Button>
-          </CardContent>
+      <div className="min-h-screen flex items-center justify-center">
+        <Card>
+          <div className="p-6 text-center">
+            <p className="text-gray-600 mb-4">Procurement not found</p>
+            <Link href="/procurements">
+              <Button>Back to Procurements</Button>
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (procurement.status !== 'published') {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Card>
+          <div className="p-6 text-center">
+            <p className="text-gray-600 mb-4">This procurement is not accepting bids</p>
+            <Link href="/procurements">
+              <Button>Back to Procurements</Button>
+            </Link>
+          </div>
         </Card>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="max-w-3xl mx-auto">
-        <h1 className="text-3xl font-bold mb-6">Submit Bid</h1>
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="mb-8">
+          <Link href={`/procurements/${params.id}`}>
+            <Button variant="outline">← Back to Procurement</Button>
+          </Link>
+        </div>
 
-        {/* Procurement Details */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Procurement Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <div>
-                <span className="font-semibold">Title:</span> {procurement?.title}
-              </div>
-              <div>
-                <span className="font-semibold">Reference:</span> {procurement?.reference_number}
-              </div>
-              <div>
-                <span className="font-semibold">Category:</span> {procurement?.category}
-              </div>
-              <div>
-                <span className="font-semibold">Estimated Value:</span> {procurement?.currency} {procurement?.estimated_value?.toLocaleString()}
-              </div>
-              {procurement?.submission_deadline && (
-                <div>
-                  <span className="font-semibold">Deadline:</span>{' '}
-                  {new Date(procurement.submission_deadline).toLocaleString()}
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Bid Submission Form */}
         <Card>
-          <CardHeader>
-            <CardTitle>Bid Information</CardTitle>
-          </CardHeader>
-          <CardContent>
+          <div className="p-6">
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Submit Bid</h1>
+            <p className="text-gray-600 mb-6">{procurement.title}</p>
+
+            <div className="bg-gray-50 p-4 rounded-lg mb-6">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="text-gray-600">Tender Number:</span>
+                  <span className="ml-2 font-medium">{procurement.tender_number}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Estimated Value:</span>
+                  <span className="ml-2 font-medium">{formatCurrency(procurement.estimated_value)}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Deadline:</span>
+                  <span className="ml-2 font-medium">{new Date(procurement.deadline).toLocaleDateString()}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">Category:</span>
+                  <span className="ml-2 font-medium">{procurement.category}</span>
+                </div>
+              </div>
+            </div>
+
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded mb-4">
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-6">
                 {error}
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Bid Amount */}
-              <div>
-                <Label htmlFor="bid_amount">
-                  Bid Amount <span className="text-red-500">*</span>
-                </Label>
-                <div className="flex gap-2 mt-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Input
+                  label="Bid Amount"
+                  name="bid_amount"
+                  type="number"
+                  value={formData.bid_amount}
+                  onChange={handleChange}
+                  placeholder="Enter your bid amount"
+                  required
+                  min="1"
+                  step="0.01"
+                />
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Currency</label>
                   <select
                     name="currency"
                     value={formData.currency}
-                    onChange={(e) => setFormData(prev => ({ ...prev, currency: e.target.value }))}
-                    className="border rounded px-3 py-2 w-24"
-                  >
-                    <option value="KES">KES</option>
-                    <option value="USD">USD</option>
-                    <option value="EUR">EUR</option>
-                  </select>
-                  <Input
-                    id="bid_amount"
-                    name="bid_amount"
-                    type="number"
-                    step="0.01"
-                    value={formData.bid_amount}
                     onChange={handleChange}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent"
                     required
-                    placeholder="Enter your bid amount"
-                    className="flex-1"
-                  />
+                  >
+                    <option value="KES">KES - Kenyan Shilling</option>
+                    <option value="USD">USD - US Dollar</option>
+                    <option value="EUR">EUR - Euro</option>
+                    <option value="GBP">GBP - British Pound</option>
+                  </select>
                 </div>
-                <p className="text-sm text-gray-500 mt-1">
-                  Estimated value: {procurement?.currency} {procurement?.estimated_value?.toLocaleString()}
-                </p>
               </div>
 
-              {/* Delivery Timeline */}
-              <div>
-                <Label htmlFor="delivery_timeline">
-                  Delivery Timeline <span className="text-red-500">*</span>
-                </Label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Input
-                  id="delivery_timeline"
+                  label="Delivery Timeline"
                   name="delivery_timeline"
                   type="text"
                   value={formData.delivery_timeline}
                   onChange={handleChange}
-                  required
                   placeholder="e.g., 60 days, 3 months"
-                  className="mt-1"
+                  required
                 />
-                <p className="text-sm text-gray-500 mt-1">
-                  Specify how long it will take to deliver the goods/services
-                </p>
-              </div>
 
-              {/* Bid Validity */}
-              <div>
-                <Label htmlFor="bid_validity_days">
-                  Bid Validity (Days) <span className="text-red-500">*</span>
-                </Label>
                 <Input
-                  id="bid_validity_days"
+                  label="Bid Validity (days)"
                   name="bid_validity_days"
                   type="number"
                   value={formData.bid_validity_days}
                   onChange={handleChange}
-                  required
                   placeholder="90"
-                  className="mt-1"
+                  required
+                  min="1"
                 />
-                <p className="text-sm text-gray-500 mt-1">
-                  Number of days your bid remains valid (typically 90 days)
-                </p>
               </div>
 
-              {/* Bid Bond Amount */}
               <div>
-                <Label htmlFor="bid_bond_amount">Bid Bond Amount (Optional)</Label>
-                <Input
-                  id="bid_bond_amount"
-                  name="bid_bond_amount"
-                  type="number"
-                  step="0.01"
-                  value={formData.bid_bond_amount}
-                  onChange={handleChange}
-                  placeholder="Enter bid bond amount if applicable"
-                  className="mt-1"
-                />
-                <p className="text-sm text-gray-500 mt-1">
-                  Typically 1-2% of bid amount
-                </p>
-              </div>
-
-              {/* Remarks */}
-              <div>
-                <Label htmlFor="remarks">Additional Remarks</Label>
-                <Textarea
-                  id="remarks"
+                <label className="block text-sm font-medium text-gray-700 mb-1">Remarks / Additional Information</label>
+                <textarea
                   name="remarks"
                   value={formData.remarks}
                   onChange={handleChange}
-                  rows={4}
-                  placeholder="Any additional information about your bid..."
-                  className="mt-1"
+                  placeholder="Provide any additional information about your bid..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent"
+                  rows={5}
                 />
-                <p className="text-sm text-gray-500 mt-1">
-                  {formData.remarks.length} characters
-                </p>
               </div>
 
-              {/* Important Notice */}
-              <div className="bg-blue-50 border border-blue-200 rounded p-4">
-                <h4 className="font-semibold text-blue-900 mb-2">Important Notice</h4>
-                <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
-                  <li>Ensure all information provided is accurate</li>
-                  <li>Your bid cannot be modified after submission</li>
-                  <li>Supporting documents should be uploaded separately</li>
-                  <li>Bid bond (if required) must be submitted before deadline</li>
+              <div className="bg-yellow-50 border border-yellow-200 p-4 rounded-lg">
+                <h3 className="font-semibold text-yellow-900 mb-2">Important Notes:</h3>
+                <ul className="list-disc list-inside space-y-1 text-sm text-yellow-800">
+                  <li>Ensure all information is accurate before submitting</li>
+                  <li>Your bid will be evaluated based on technical and financial criteria</li>
+                  <li>Make sure your bid is within the validity period</li>
+                  <li>You can view your bid status in the Vendor Portal</li>
                 </ul>
               </div>
 
-              {/* Submit Buttons */}
               <div className="flex gap-4">
+                <Button type="submit" variant="primary" disabled={submitting} className="flex-1">
+                  {submitting ? 'Submitting...' : 'Submit Bid'}
+                </Button>
                 <Button
                   type="button"
-                  
-                  onClick={() => router.back()}
+                  variant="outline"
+                  onClick={() => router.push(`/procurements/${params.id}`)}
                   disabled={submitting}
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={submitting} className="flex-1">
-                  {submitting ? 'Submitting...' : 'Submit Bid'}
-                </Button>
               </div>
             </form>
-          </CardContent>
+          </div>
         </Card>
       </div>
     </div>

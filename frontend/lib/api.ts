@@ -535,6 +535,72 @@ class ApiClient {
       method: 'DELETE',
     });
   }
+
+  // Vendor authentication endpoints
+  async vendorLogin(email: string, password: string): Promise<ApiResponse<LoginResponse>> {
+    const response = await this.request<LoginResponse>('/api/auth/vendor/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }, false);
+
+    if (response.success && response.data) {
+      localStorage.setItem('access_token', response.data.access_token);
+      localStorage.setItem('refresh_token', response.data.refresh_token);
+      localStorage.setItem('user', JSON.stringify(response.data.user));
+    }
+
+    return response;
+  }
+
+  async vendorRegister(vendorData: {
+    email: string;
+    password: string;
+    full_name: string;
+    company_name: string;
+    registration_number: string;
+    phone?: string;
+    address?: string;
+    website?: string;
+    business_category?: string;
+    tax_compliance_status?: string;
+    num_employees?: number;
+  }): Promise<ApiResponse<LoginResponse>> {
+    const response = await this.request<LoginResponse>('/api/auth/vendor/register', {
+      method: 'POST',
+      body: JSON.stringify(vendorData),
+    }, false);
+
+    if (response.success && response.data) {
+      localStorage.setItem('access_token', response.data.access_token);
+      localStorage.setItem('refresh_token', response.data.refresh_token);
+      localStorage.setItem('user', JSON.stringify(response.data.user));
+    }
+
+    return response;
+  }
+
+  // Vendor self-service endpoints
+  async getMyVendorProfile(): Promise<ApiResponse<Vendor>> {
+    return this.request('/api/vendors/me');
+  }
+
+  async updateMyVendorProfile(data: {
+    phone?: string;
+    address?: string;
+    website?: string;
+    business_category?: string;
+    num_employees?: number;
+    tax_compliance_status?: string;
+  }): Promise<ApiResponse<any>> {
+    return this.request('/api/vendors/me', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getMyContracts(): Promise<ApiResponse<any>> {
+    return this.request('/api/vendors/me/contracts');
+  }
 }
 
 export const api = new ApiClient();

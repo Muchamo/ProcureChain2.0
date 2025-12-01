@@ -26,16 +26,26 @@ export default function Home() {
             AI-powered platform for detecting anomalies and ensuring accountability
             in government procurement processes
           </p>
-          <div className="flex gap-4 justify-center">
+          <div className="flex gap-4 justify-center flex-wrap">
             <Link href="/procurements">
               <Button size="lg">Explore Procurements</Button>
             </Link>
             <Link href="/register">
-              <Button size="lg" >
+              <Button size="lg">
                 Get Started
               </Button>
             </Link>
+            <Link href="/vendor/register">
+              <Button size="lg" variant="outline">
+                Vendor Registration
+              </Button>
+            </Link>
           </div>
+          <p className="mt-6 text-sm text-gray-500">
+            <Link href="/vendor/login" className="hover:text-black transition-colors">
+              Already a vendor? Login here →
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -75,6 +85,86 @@ export default function Home() {
             title="Role-Based Access"
             description="Secure authentication with granular permissions for different user roles"
           />
+        </div>
+      </section>
+
+      {/* Vendor Portal Section */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="bg-gradient-to-r from-gray-900 to-gray-800 rounded-2xl p-8 md:p-12 text-white">
+          <div className="grid md:grid-cols-2 gap-8 items-center">
+            <div>
+              <h2 className="text-3xl font-bold mb-4">Are you a Vendor?</h2>
+              <p className="text-gray-300 mb-6 text-lg">
+                Register your business and access exclusive features to participate in public procurements,
+                manage your bids, track contracts, and grow your business.
+              </p>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-start">
+                  <svg className="w-6 h-6 text-green-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Submit and track bids in real-time</span>
+                </li>
+                <li className="flex items-start">
+                  <svg className="w-6 h-6 text-green-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Manage your company profile and credentials</span>
+                </li>
+                <li className="flex items-start">
+                  <svg className="w-6 h-6 text-green-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>View contract history and performance metrics</span>
+                </li>
+                <li className="flex items-start">
+                  <svg className="w-6 h-6 text-green-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Access exclusive procurement opportunities</span>
+                </li>
+              </ul>
+              <div className="flex gap-4">
+                <Link href="/vendor/register">
+                  <Button size="lg" variant="primary" className="bg-white text-black hover:bg-gray-100">
+                    Register as Vendor
+                  </Button>
+                </Link>
+                <Link href="/vendor/login">
+                  <Button size="lg" variant="outline" className="border-white text-white hover:bg-white hover:text-black">
+                    Vendor Login
+                  </Button>
+                </Link>
+              </div>
+            </div>
+            <div className="hidden md:block">
+              <div className="bg-white/10 backdrop-blur-sm rounded-xl p-6 border border-white/20">
+                <h3 className="text-xl font-semibold mb-4">Vendor Portal Features</h3>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span>Dashboard</span>
+                    <span className="text-green-400">✓</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Bid Management</span>
+                    <span className="text-green-400">✓</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Contract Tracking</span>
+                    <span className="text-green-400">✓</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Performance Metrics</span>
+                    <span className="text-green-400">✓</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Document Upload</span>
+                    <span className="text-green-400">✓</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

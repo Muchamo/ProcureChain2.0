@@ -197,3 +197,122 @@ def get_top_vendors():
     except Exception as e:
         print(f"Error fetching top vendors: {e}")
         return error_response('Failed to fetch top vendors', status_code=500)
+
+
+@vendors_bp.route('/me', methods=['GET'])
+@token_required
+@role_required('vendor')
+def get_my_vendor_profile():
+    """Get current vendor's profile"""
+    try:
+        vendor_id = g.current_user.get('vendor_id')
+
+        if not vendor_id:
+            return error_response('Vendor profile not found', status_code=404)
+
+        vendor = vendor_service.get_vendor_by_id(vendor_id)
+
+        if not vendor:
+            return not_found_response('Vendor')
+
+        return success_response(vendor)
+
+    except Exception as e:
+        print(f"Error fetching vendor profile: {e}")
+        return error_response('Failed to fetch vendor profile', status_code=500)
+
+
+@vendors_bp.route('/me', methods=['PUT'])
+@token_required
+@role_required('vendor')
+def update_my_vendor_profile():
+    """Update current vendor's profile"""
+    try:
+        vendor_id = g.current_user.get('vendor_id')
+
+        if not vendor_id:
+            return error_response('Vendor profile not found', status_code=404)
+
+        data = request.get_json()
+
+        # Fields vendors can update
+        updateable_fields = [
+            'tax_compliance_status', 'phone', 'address', 'website',
+            'business_category', 'num_employees'
+        ]
+
+        update_data = {}
+
+        # Handle nested contact fields
+        if any(field in data for field in ['phone', 'address', 'website']):
+            update_data['contact'] = {}
+            if 'phone' in data:
+                update_data['contact']['phone'] = data['phone']
+            if 'address' in data:
+                update_data['contact']['address'] = data['address']
+            if 'website' in data:
+                update_data['contact']['website'] = data['website']
+
+        # Handle nested business_info fields
+        if any(field in data for field in ['business_category', 'num_employees']):
+            update_data['business_info'] = {}
+            if 'business_category' in data:
+                update_data['business_info']['category'] = data['business_category']
+            if 'num_employees' in data:
+                update_data['business_info']['num_employees'] = data['num_employees']
+
+        # Handle top-level fields
+        if 'tax_compliance_status' in data:
+            update_data['tax_compliance_status'] = data['tax_compliance_status']
+
+        if not update_data:
+            return error_response('No valid fields to update', status_code=400)
+
+        # Update vendor
+        success = vendor_service.update_vendor(vendor_id, update_data)
+
+        if not success:
+            return error_response('Failed to update vendor profile')
+
+        # Log action
+        audit_service.log_action(
+            event_type='vendor',
+            action='update_profile',
+            resource_type='vendor',
+            resource_id=vendor_id,
+            changes=update_data
+        )
+
+        return success_response(message='Profile updated successfully')
+
+    except Exception as e:
+        print(f"Error updating vendor profile: {e}")
+        return error_response('Failed to update vendor profile', status_code=500)
+
+
+@vendors_bp.route('/me/contracts', methods=['GET'])
+@token_required
+@role_required('vendor')
+def get_my_contracts():
+    """Get current vendor's contract history"""
+    try:
+        vendor_id = g.current_user.get('vendor_id')
+
+        if not vendor_id:
+            return error_response('Vendor profile not found', status_code=404)
+
+        vendor = vendor_service.get_vendor_by_id(vendor_id)
+
+        if not vendor:
+            return not_found_response('Vendor')
+
+        contracts = vendor.get('contract_history', [])
+
+        return success_response({
+            'contracts': contracts,
+            'total': len(contracts)
+        })
+
+    except Exception as e:
+        print(f"Error fetching contracts: {e}")
+        return error_response('Failed to fetch contracts', status_code=500)

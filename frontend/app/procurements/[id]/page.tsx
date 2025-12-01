@@ -14,6 +14,7 @@ import { ReportModal } from '@/components/procurement/ReportModal';
 import { CommentsSection } from '@/components/procurement/CommentsSection';
 import { EventTimeline } from '@/components/procurement/EventTimeline';
 import { ProcurementAIInsights } from '@/components/ai/ProcurementAIInsights';
+import { BidSubmissionModal } from '@/components/bids/BidSubmissionModal';
 import type { Procurement } from '@/types';
 
 export default function ProcurementDetailPage() {
@@ -23,15 +24,20 @@ export default function ProcurementDetailPage() {
   const [procurement, setProcurement] = useState<Procurement | null>(null);
   const [loading, setLoading] = useState(true);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showBidModal, setShowBidModal] = useState(false);
   const [showManagement, setShowManagement] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [newStatus, setNewStatus] = useState('');
   const [awardedVendorId, setAwardedVendorId] = useState('');
   const [awardedAmount, setAwardedAmount] = useState('');
+  const [bids, setBids] = useState<any[]>([]);
+  const [bidsLoading, setBidsLoading] = useState(false);
+  const [bidCount, setBidCount] = useState(0);
 
   useEffect(() => {
     if (params.id) {
       loadProcurement();
+      loadBidCount();
     }
   }, [params.id]);
 
@@ -40,8 +46,12 @@ export default function ProcurementDetailPage() {
       setNewStatus(procurement.status);
       setAwardedVendorId(procurement.awarded_vendor_id || '');
       setAwardedAmount(procurement.awarded_value?.toString() || '');
+
+      // Load bids for authorized users to see full details
+      // Public users will see limited information
+      loadBids();
     }
-  }, [procurement]);
+  }, [procurement, user]);
 
   const loadProcurement = async () => {
     try {
@@ -53,6 +63,34 @@ export default function ProcurementDetailPage() {
       console.error('Failed to load procurement:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadBidCount = async () => {
+    try {
+      const response = await api.request(`/api/bids/procurement/${params.id}/count`);
+      if (response.success && response.data) {
+        setBidCount(response.data.bid_count || 0);
+      }
+    } catch (error) {
+      console.error('Failed to load bid count:', error);
+    }
+  };
+
+  const loadBids = async () => {
+    // Only load full bid details if user has permission
+    if (user?.role === 'admin' || user?.role === 'procurement_officer' || user?.role === 'auditor') {
+      try {
+        setBidsLoading(true);
+        const response = await api.request(`/api/bids/procurement/${params.id}`);
+        if (response.success && response.data) {
+          setBids(response.data || []);
+        }
+      } catch (error) {
+        console.error('Failed to load bids:', error);
+      } finally {
+        setBidsLoading(false);
+      }
     }
   };
 
@@ -152,12 +190,15 @@ export default function ProcurementDetailPage() {
                   {/* Vendor Actions */}
                   {user?.role === 'vendor' && procurement.status === 'published' && (
                     <>
+                      <Button onClick={() => setShowBidModal(true)}>
+                        Submit Bid
+                      </Button>
                       <Link href={`/bids/submit/${procurement._id}`}>
-                        <Button>
-                          Submit Bid
+                        <Button variant="outline">
+                          Detailed Bid Form
                         </Button>
                       </Link>
-                      <Button variant="secondary" onClick={() => router.push(`/bids/my-bids`)}>
+                      <Button variant="secondary" onClick={() => router.push('/vendor/bids')}>
                         View My Bids
                       </Button>
                     </>
@@ -283,6 +324,160 @@ export default function ProcurementDetailPage() {
           {/* Procurement Event Timeline */}
           <EventTimeline procurementId={procurement._id} />
 
+          {/* Bids Section */}
+          <Card>
+            <CardHeader>
+              <div className="flex justify-between items-center">
+                <CardTitle>Bids Submitted</CardTitle>
+                <Badge variant="info">{bidCount} {bidCount === 1 ? 'Bid' : 'Bids'}</Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {/* Full bid details - shown to authorized users */}
+              {user?.role === 'admin' || user?.role === 'procurement_officer' || user?.role === 'auditor' ? (
+                <>
+                  {bidsLoading ? (
+                    <div className="flex justify-center py-8">
+                      <LoadingSpinner />
+                    </div>
+                  ) : bids.length === 0 ? (
+                    <div className="text-center py-8">
+                      <p className="text-gray-600">No bids submitted yet</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {bids.map((bid: any, index: number) => (
+                        <div
+                          key={bid._id}
+                          className="border rounded-lg p-4 hover:shadow-md transition-shadow"
+                        >
+                          <div className="flex justify-between items-start mb-3">
+                            <div>
+                              <h4 className="font-semibold text-gray-900">Bid #{index + 1}</h4>
+                              <p className="text-sm text-gray-600">
+                                Submitted: {formatDate(bid.submitted_at)}
+                              </p>
+                              {bid.vendor_id && (
+                                <p className="text-sm text-gray-600">
+                                  Vendor ID: {bid.vendor_id}
+                                </p>
+                              )}
+                            </div>
+                            <Badge variant={
+                              bid.status === 'awarded' ? 'success' :
+                              bid.status === 'submitted' ? 'info' :
+                              bid.status === 'disqualified' ? 'danger' :
+                              'default'
+                            }>
+                              {bid.status}
+                            </Badge>
+                          </div>
+
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div>
+                              <div className="text-sm text-gray-600">Bid Amount</div>
+                              <div className="font-semibold text-gray-900">
+                                {formatCurrency(bid.bid_amount, bid.currency)}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-sm text-gray-600">Delivery Timeline</div>
+                              <div className="font-medium text-gray-900">
+                                {bid.delivery_timeline || 'N/A'}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-sm text-gray-600">Technical Score</div>
+                              <div className="font-medium text-gray-900">
+                                {bid.technical_score ? `${bid.technical_score}/100` : 'Pending'}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-sm text-gray-600">Financial Score</div>
+                              <div className="font-medium text-gray-900">
+                                {bid.financial_score ? `${bid.financial_score}/100` : 'Pending'}
+                              </div>
+                            </div>
+                          </div>
+
+                          {bid.remarks && (
+                            <div className="mt-3 pt-3 border-t">
+                              <div className="text-sm text-gray-600 mb-1">Remarks:</div>
+                              <p className="text-sm text-gray-900">{bid.remarks}</p>
+                            </div>
+                          )}
+
+                          {bid.disqualification_reason && (
+                            <div className="mt-3 pt-3 border-t border-red-200 bg-red-50 -m-4 p-4 rounded-b-lg">
+                              <div className="text-sm text-red-600 font-medium mb-1">
+                                Disqualification Reason:
+                              </div>
+                              <p className="text-sm text-red-900">{bid.disqualification_reason}</p>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                /* Public view - shown to everyone else */
+                <div className="space-y-3">
+                  {bidCount === 0 ? (
+                    <div className="text-center py-8">
+                      <p className="text-gray-600">No bids have been submitted yet</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                        <div className="flex items-start gap-3">
+                          <svg className="w-5 h-5 text-blue-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <div className="flex-1">
+                            <h4 className="font-semibold text-blue-900 mb-1">Transparency Notice</h4>
+                            <p className="text-sm text-blue-800">
+                              {bidCount} {bidCount === 1 ? 'bid has' : 'bids have'} been submitted for this procurement.
+                              Basic information is shown below to promote transparency. Full details including bid amounts
+                              are only visible to procurement officers and administrators to ensure fair competition.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        {Array.from({ length: bidCount }, (_, index) => (
+                          <div
+                            key={index}
+                            className="border rounded-lg p-4 bg-gray-50"
+                          >
+                            <div className="flex justify-between items-center">
+                              <div>
+                                <h4 className="font-semibold text-gray-900">Bid #{index + 1}</h4>
+                                <p className="text-sm text-gray-600 mt-1">
+                                  Status: <Badge variant="info" className="ml-1">Submitted</Badge>
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-sm text-gray-600">Vendor</div>
+                                <div className="font-medium text-gray-900">Anonymous</div>
+                              </div>
+                            </div>
+                            <div className="mt-3 pt-3 border-t border-gray-200">
+                              <p className="text-sm text-gray-600 italic">
+                                Bid details will be made public after the evaluation process is complete.
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Details Grid */}
           <div className="grid md:grid-cols-2 gap-6">
             {/* Basic Information */}
@@ -375,6 +570,17 @@ export default function ProcurementDetailPage() {
             onClose={() => setShowReportModal(false)}
             onSuccess={() => {
               alert('Report submitted successfully. Thank you for helping maintain transparency.');
+            }}
+          />
+        )}
+
+        {/* Bid Submission Modal */}
+        {showBidModal && (
+          <BidSubmissionModal
+            procurement={procurement}
+            onClose={() => setShowBidModal(false)}
+            onSuccess={() => {
+              alert('Bid submitted successfully! You can track it in your Vendor Portal.');
             }}
           />
         )}
